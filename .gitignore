@@ -1,0 +1,44 @@
+# __pycache__ や *.pyc はPythonのビルドキャッシュ
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebookのチェックポイント
+.ipynb_checkpoints/
+
+# VSCodeなどエディタの設定ファイル
+.vscode/
+.idea/
+
+# OSによる一時ファイル
+.DS_Store
+Thumbs.db
+
+# 環境ファイル（仮想環境はGitに含めない）
+venv/
+env/
+.venv/
+
+# パッケージビルド生成物
+build/
+dist/
+*.egg-info/
+
+# 環境変数や秘密情報
+.env
+.env.*
+
+# mypyやpytestなどの一時出力
+.mypy_cache/
+.pytest_cache/
+
+# SQLiteなどのデータベースファイル
+*.sqlite3
+
+# ログファイル
+*.log
+
+# 単体の一時ファイルやデバッグファイル
+*.bak
+*.swp
+*.tmp
