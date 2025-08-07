@@ -42,3 +42,5 @@ dist/
 *.bak
 *.swp
 *.tmp
+
+profile/*

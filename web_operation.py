@@ -1,136 +1,80 @@
-import sys
 import time
-from selenium import webdriver
 from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.support.ui import WebDriverWait, Select
+from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 import undetected_chromedriver as uc
 from const import Const
 import logging
+import os
 
 def setup_driver():
     """Chromeドライバーをセットアップして返す"""
+    profile_path = os.path.abspath("profile")
     options = uc.ChromeOptions()
+    options.add_argument(f"--user-data-dir={profile_path}")
+    options.add_argument("--profile-directory=Profile 1")
+    options.add_argument("--disable-popup-blocking")
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
+    options.add_argument("--disable-logging")
     driver = uc.Chrome(options=options)
     return driver
 
-def input_email_and_submit(email):
-    """指定のURLにアクセスしてメールを入力し送信"""
-    driver = setup_driver()
+def wait_click(driver, attribute, value):
+    return WebDriverWait(driver, 300).until(EC.element_to_be_clickable((attribute, value)))
+
+def wait_display(driver, attribute, value):
+    return WebDriverWait(driver, 300).until(
+        EC.visibility_of_element_located((attribute, value))
+    )
+
+def wait_change_url(driver):
+    WebDriverWait(driver, 300).until(EC.url_changes(driver.current_url))
+
+def login(driver):
+    driver.get("https://with.is/sms_session/new?action_type=sign_in")
+    wait_click(driver, By.ID, "ui-sign-in-phone-number-input").send_keys(Const.TELEPHONE_NUMBER)
+    time.sleep(3)
+    wait_click(driver, By.CSS_SELECTOR, "button.firebaseui-id-submit").click()
+
+    wait_change_url(driver)
+
+    # code = input("認証コードを入力して Enter を押してください：")
+    # wait_click(driver, By.ID, "ui-sign-in-phone-confirmation-code-input").send_keys(code)
+    # time.sleep(3)
+    # wait_click(driver, By.CSS_SELECTOR, "button.firebaseui-id-submit").click()
+    # wait_change_url(driver)
+
+def trace(driver):
+    page = 0
+    while True:
+        page += 1
+        logging.info(f"{page}ページ目の処理開始")
+        driver.get(f"https://with.is/?page={page}&paging_order=2")
+        wait_click(driver, By.CSS_SELECTOR, 'a.needsclick')
+        # 1. <a class="... needsclick ..."> を全部取得
+        a_elements = driver.find_elements(By.CSS_SELECTOR, 'a.needsclick')
+
+        # 2. href属性を取り出して絶対URLに変換
+        base_url = driver.current_url.split('/')[0] + '//' + driver.current_url.split('/')[2]
+        hrefs = [a.get_attribute('href') if a.get_attribute('href').startswith('http') else base_url + a.get_attribute('href') for a in a_elements]
+
+        # 3. 各URLを別タブで開く
+        for href in hrefs:
+            original_tab = driver.current_window_handle
+            driver.execute_script(f"window.open('{href}', '_blank');")
+            time.sleep(3)  # タブの開きすぎを防ぐために少し待つ
+            driver.switch_to.window(driver.window_handles[-1])
+            driver.close()
+            driver.switch_to.window(original_tab)
+        logging.info(f"{page}ページ目の処理完了")
+
+def is_login(driver):
+    driver.get(f"https://with.is/")
     try:
-        driver.get("https://www.irisplaza.co.jp/index.php?KB=MAIL_CHECK&F=F7493CF2A5A536568F")
-        email_input = driver.find_element(By.ID, "mail")
-        email_input.send_keys(email)
-        submit_button = WebDriverWait(driver, 30).until(EC.element_to_be_clickable((By.XPATH, '//input[@value="送信"]')))
-        submit_button.click()
-        logging.info(f"メールアドレスを送信しました:{email}")
-
-        WebDriverWait(driver, 30).until(EC.text_to_be_present_in_element((By.TAG_NAME, "h2"), "新規会員登録受付完了"))
-    except Exception as e:
-        logging.info(f"新規会員登録画面でエラー:{e}")
-    finally:
-        driver.quit()
-
-def process_authentication(driver, code, url, email_address):
-    """認証コード入力"""
-    logging.info(f"{email_address}の新規登録を行います")
-    # 1. 指定URLに遷移
-    driver.get(url)
-
-    # 2. 認証コード入力（id="checkkey"）
-    input_elem = driver.find_element(By.ID, "E_MAIL_KEY")
-    input_elem.send_keys(code)
-
-    # 3. 新規会員登録ボタンクリック（id="member_register_btn"）
-    register_btn = WebDriverWait(driver, 30).until(EC.element_to_be_clickable((By.XPATH, '//input[@value="新規会員登録画面へ"]')))
-    register_btn.click()
-
-    # 4. 画面が移るまで待機
-    # 確認画面まで待機
-    WebDriverWait(driver, 30).until(
-        lambda d: "https://www.irisplaza.co.jp/index.php?KB=KAIIN_SINKI" == d.current_url
-    )
-
-def fill_and_submit_form(driver, email_address):
-    """新規登録入力"""
-    logging.info(f"{email_address}の新規登録入力画面に遷移しました")
-    # お名前・フリガナ
-    driver.find_element(By.ID, "ISC_NAMAE").send_keys(Const.USER_NAME)
-    driver.find_element(By.ID, "ISC_KANA").send_keys(Const.USER_KANA)
-
-    # パスワード・確認用
-    driver.find_element(By.ID, "ISC_PASS").send_keys(Const.USER_PASSWORD)
-    driver.find_element(By.ID, "ISC_PASS_ONE").send_keys(Const.USER_PASSWORD)
-
-    # 性別（男）
-    driver.find_element(By.ID, "ISC_SEX2").click()
-
-    # 誕生日
-    driver.find_element(By.ID, "ISC_BIRTH_Y").send_keys(Const.USER_BIRTH_Y)
-    driver.find_element(By.ID, "ISC_BIRTH_M").send_keys(Const.USER_BIRTH_M)
-    driver.find_element(By.ID, "ISC_BIRTH_D").send_keys(Const.USER_BIRTH_D)
-
-    # 郵便番号・電話番号
-    driver.find_element(By.ID, "YUBIN").send_keys(Const.USER_ADDRESS)
-    select_element = Select(driver.find_element(By.ID, "ISC_SEL_TDFK"))
-    select_element.select_by_visible_text(Const.USER_PREFECTURES)
-    driver.find_element(By.ID, "ISC_SICHOSON").send_keys(Const.USER_CITY)
-    driver.find_element(By.ID, "ISC_BANCHI").send_keys(Const.USER_APARTMENT)
-    driver.find_element(By.ID, "ISC_TEL").send_keys(Const.USER_TEL)
-
-    # 規約同意
-    checkbox = driver.find_element(By.ID, "agree")
-    if not checkbox.is_selected():
-        checkbox.click()
-
-    checkbox = driver.find_element(By.ID, "gm1")
-    if checkbox.is_selected():
-        checkbox.click()
-
-    # 「確認画面へ」ボタンをクリック
-    driver.find_element(By.CSS_SELECTOR, 'input[type="submit"][value="確認画面へ"]').click()
-
-    # 確認画面まで待機
-    WebDriverWait(driver, 30).until(
-        lambda d: "https://www.irisplaza.co.jp/index.php?KB=KAIIN_SINKI_DSP" == d.current_url
-    )
-
-    logging.info(f"{email_address}の新規登録確認画面に遷移しました")
-
-    # 確認画面で登録
-    WebDriverWait(driver, 30).until(EC.element_to_be_clickable((By.LINK_TEXT, "以上の内容で登録する"))).click()
-    # 結果画面まで待機
-    WebDriverWait(driver, 30).until(
-        lambda d: "https://www.irisplaza.co.jp/index.php?KB=KAIIN_SINKI_FIN" == d.current_url
-    )
-
-    logging.info(f"{email_address}の新規登録完了画面に遷移しました")
-
-def login(driver, email_address):
-    """ログイン"""
-    driver.get("https://www.irisplaza.co.jp/index.php?KB=MYPAGE")
-    driver.find_element(By.NAME, "E_MAIL").send_keys(email_address)
-    driver.find_element(By.NAME, "PASS").send_keys(Const.USER_PASSWORD)
-    checkbox = driver.find_element(By.NAME, "ISC_MG_12")
-    if not checkbox.is_selected():
-        checkbox.click()
-    WebDriverWait(driver, 30).until(EC.element_to_be_clickable((By.CSS_SELECTOR, 'input[type="submit"][value="ログイン"]'))).click()
-    WebDriverWait(driver, 30).until(
-        EC.visibility_of_element_located((By.LINK_TEXT, "ログアウト"))
-    )
-
-def pokemon_entry(driver, email_address):
-    """ポケモンに応募"""
-    logging.info(f"{email_address}の応募画面に遷移しました")
-    driver.get("https://www.irisplaza.co.jp/index.php?KB=pokeca-entry")
-    for i in range(1, 8):
-        checkbox = driver.find_element(By.CSS_SELECTOR, f'input[type="checkbox"][name="choice[{i}]"]')
-        if not checkbox.is_selected():
-            checkbox.click()
-    WebDriverWait(driver, 30).until(EC.element_to_be_clickable((By.CSS_SELECTOR, 'input[type="submit"][value="選択したBOXで応募する"]'))).click()
-    # 応募結果画面まで待機
-    WebDriverWait(driver, 30).until(EC.visibility_of_element_located((By.CLASS_NAME, "thanks")))
-    logging.info(f"{email_address}の応募結果画面に遷移しました")
+        WebDriverWait(driver, 10).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, 'div.global-nav_header_login.open-dialog[data-dialog-id="sign-in-dialog"]'))
+        )
+        return False
+    except:
+        return True
